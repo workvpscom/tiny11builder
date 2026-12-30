@@ -21,13 +21,7 @@ public sealed class ProcessRunner : IProcessRunner
         Action<string>? output, CancellationToken cancellationToken, bool finishOnCancellation = true)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var info = new ProcessStartInfo(executable)
-        {
-            UseShellExecute = false, CreateNoWindow = true,
-            RedirectStandardOutput = true, RedirectStandardError = true
-        };
-        foreach (var arg in arguments) info.ArgumentList.Add(arg);
-        using var process = new Process { StartInfo = info };
+        using var process = new Process { StartInfo = CreateStartInfo(executable, arguments) };
         var text = new StringBuilder();
         var standardOutput = new StringBuilder();
         var standardError = new StringBuilder();
@@ -61,4 +55,23 @@ public sealed class ProcessRunner : IProcessRunner
             StandardOutput = standardOutput.ToString(), StandardError = standardError.ToString()
         };
     }
+
+    /// <summary>
+    /// Builds a redirected, windowless start configuration. Windows PowerShell starts with its own default
+    /// module path instead of the one inherited from the caller; other executables inherit it unchanged.
+    /// </summary>
+    internal static ProcessStartInfo CreateStartInfo(string executable, IReadOnlyList<string> arguments)
+    {
+        var info = new ProcessStartInfo(executable)
+        {
+            UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardOutput = true, RedirectStandardError = true
+        };
+        foreach (var arg in arguments) info.ArgumentList.Add(arg);
+        if (IsWindowsPowerShell(executable)) info.Environment.Remove("PSModulePath");
+        return info;
+    }
+
+    private static bool IsWindowsPowerShell(string executable) =>
+        executable.Split('\\', '/')[^1].Equals("powershell.exe", StringComparison.OrdinalIgnoreCase);
 }

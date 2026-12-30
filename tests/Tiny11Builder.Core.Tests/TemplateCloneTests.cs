@@ -40,7 +40,8 @@ public sealed class TemplateCloneTests
                 param([string]$Sandbox,[string]$Mode)
                 $ErrorActionPreference='Stop'
                 Import-Module Microsoft.PowerShell.Utility,Microsoft.PowerShell.Management
-                if($PSVersionTable.PSEdition -eq 'Desktop'){Import-Module CimCmdlets}
+                # The stubbed Stop-Service no longer loads this assembly the way the real cmdlet does.
+                if($PSVersionTable.PSEdition -eq 'Desktop'){Import-Module CimCmdlets;Add-Type -AssemblyName System.ServiceProcess}
                 $env:ProgramData=$Sandbox
                 $env:ProgramFiles=$Sandbox
                 $global:Mode=$Mode
