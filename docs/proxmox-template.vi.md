@@ -59,6 +59,8 @@ Trước Start đầu tiên, đặt password Administrator riêng, hostname, IPv
 
 Tăng disk qua Hardware → Resize disk, rồi reboot để native ExtendVolumes mở rộng C:. Không shrink; giữ nguồn sạch20GiB.
 
+Account lockout bị tắt (`lockoutthreshold:0`) trước khi mở RDP: với inbound scope Any, bất kỳ ai đăng nhập sai nhiều lần cũng có thể khóa administrator duy nhất, kể cả khi nhập đúng password. Vì vậy Windows không chặn việc dò password; mỗi VM cần password dài và ngẫu nhiên. Chỉ áp dụng ở lần provisioning đầu, không thay đổi VM đã provision.
+
 RDP bật sau credential reconciliation, NLA/Firewall bật và inbound scope Any đã được duyệt. Không cấu hình host automation ép giờ; administrator vẫn có quyền chỉnh. Profile không đổi RTC/NTP cho mục đích này.
 
 ## Evidence và giới hạn
