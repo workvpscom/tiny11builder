@@ -24,6 +24,20 @@ The ISO/archive hashes and acceptance evidence below describe the earlier artifa
 
 A clean SCSI installation of the preservation revision exposed updater file-renames pending after installers returned success. Finalization correctly refused Sysprep, but its terminal failure made that Audit pass non-resumable. That failed VM is diagnostic evidence, not a deliverable. The source now checks actual Windows reboot flags in preparation and finalization, and requests the supported `WillReboot=OnRequest` return code 2 to rerun the same command after reboot. A manifest-owned journal allows at most two requested boots; persistent reboot requirements remain a failure rather than an endless loop. No Setup registry repair or post-install guest patch is part of delivery. The corrected v23 source passed clean-install, automatic seal, ordinary backup/restore and real WebView2 rendering validation. The first restore harness used a hostname longer than Windows' 15-character limit and was correctly rejected; correcting Proxmox metadata and using the supported reboot path recovered provisioning without guest/state patches.
 
+## Release with Task
+
+`Taskfile.yaml` runs the backup, acceptance and publishing steps from the development machine. Install [Task](https://taskfile.dev), `uv` and `shellcheck`, copy `.env.example` to `.env.local` and set `NODE`; `rclone` must be configured on the node.
+
+1. Build the ISO in the app with the `ProxmoxCloudbaseInit` recipe (see below). This is the only build step that is not a task.
+2. `task release:start VERSION=v25 ISO=path/to.iso` runs the local checks, copies the ISO to the node and boots source VM 9110 into Windows Setup.
+3. In the Proxmox console, accept the license and choose Custom install on the 20 GB disk. The VM installs, seals itself and powers off.
+4. `task release:finish VERSION=v25 PREVIOUS=v24.2` inspects and backs up the VM, recompresses the archive at the maximum level, restores it to test VM 9111, runs the acceptance checks and publishes to the node and Google Drive. It asks before publishing and keeps the current template as `...-v24.2.vma.zst`.
+5. `task clean VERSION=v25` deletes both VMs and the temporary archives. Evidence stays in `/root/tiny11-release/v25`.
+
+Each step is also a task of its own; run `task` to list them. `task dump:status` compares the published templates on the node with Google Drive. `task test:windows` runs the Windows tests on GitHub Actions for the pushed branch.
+
+If a step fails, fix the cause and continue with the individual tasks. Before repeating `vm:seal`, move `offline-evidence`, `backup-*` and `dump` out of `/root/tiny11-release/v25`; before repeating `vm:accept`, delete VM 9111. Publishing requires a passed `vm:accept` of the same archive. The test VM uses DHCP; static IP, disk growth and a full RDP session remain manual checks. Use other VMIDs with `SOURCE_VMID=` and `ACCEPT_VMID=`.
+
 ## Build and prepare a clean VM
 
 1. Follow [usage](usage.md), select fixed Tiny11 Core, and import a recipe containing `"TemplateProfile": "ProxmoxCloudbaseInit"`. Use compatible Windows 11 Pro x64 media.

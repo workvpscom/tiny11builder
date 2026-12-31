@@ -18,3 +18,4 @@ TestResults/
 __pycache__/
 *.pyc
 *.vma.zst
+.env.local
