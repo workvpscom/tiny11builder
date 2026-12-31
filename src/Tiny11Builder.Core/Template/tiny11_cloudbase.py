@@ -16,6 +16,8 @@ from cloudbaseinit.plugins.common import base
 
 
 MAX_ATTEMPTS = 3
+SETUP_POLL_SECONDS = 5
+SETUP_POLLS = 60
 
 
 def validate_static(desired):
@@ -294,6 +296,33 @@ class WindowsBackend:
             time.sleep(1)
         raise RuntimeError('Network postcondition failed')
 
+    @staticmethod
+    def setup_state():
+        """Return the registry values that describe the progress of Windows Setup."""
+        import winreg
+        sources = {
+            r'SYSTEM\Setup': ('SystemSetupInProgress', 'OOBEInProgress'),
+            r'SOFTWARE\Microsoft\Windows\CurrentVersion\Setup\State': ('ImageState',),
+        }
+        state = {}
+        for path, names in sources.items():
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, path) as key:
+                for name in names:
+                    state[name] = winreg.QueryValueEx(key, name)[0]
+        return state
+
+    def wait_for_setup(self):
+        """Return once Windows Setup has finished; raise RuntimeError after five minutes.
+
+        Firewall rules created before that point do not survive the restart that ends Setup.
+        """
+        finished = {'SystemSetupInProgress': 0, 'OOBEInProgress': 0, 'ImageState': 'IMAGE_STATE_COMPLETE'}
+        for _ in range(SETUP_POLLS):
+            if self.setup_state() == finished:
+                return
+            time.sleep(SETUP_POLL_SECONDS)
+        raise RuntimeError('Windows Setup did not finish')
+
     def activate_access(self):
         root = pathlib.Path(os.environ['ProgramData']) / 'Tiny11Template'
         script = root / 'Configure-GuestPolicy.ps1'
@@ -434,9 +463,10 @@ class ProxmoxReconcilePlugin(base.BasePlugin):
                 store.save(state)
         state['groups'] = {'password': 'Provided' if password else 'NotProvided',
                            'network': 'Static' if network is not None else 'InboxDhcpUnverified'}
-        if (password and state['applied'].get('password') == desired.get('password') and
+        if (not reboot and password and state['applied'].get('password') == desired.get('password') and
                 'password' not in state['attempts'] and not state.get('access_ready') and hasattr(backend, 'activate_access')):
             try:
+                backend.wait_for_setup()
                 backend.activate_access()
                 state['access_ready'] = True
             except Exception:
