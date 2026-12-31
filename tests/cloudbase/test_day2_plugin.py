@@ -81,6 +81,9 @@ class Backend:
     def apply_password(self, password):
         self.calls.append(('password', password))
 
+    def wait_for_setup(self):
+        pass
+
 
 class Metadata:
     def __init__(self):
@@ -262,6 +265,40 @@ class PluginTests(unittest.TestCase):
         self.execute()
         self.assertTrue(self.store.data['access_ready'])
         self.assertEqual(self.backend.calls, [])
+
+    # Windows Setup discards firewall rules that are created before it finishes.
+    def test_access_waits_for_setup_before_activation(self):
+        order = []
+        self.backend.wait_for_setup = lambda: order.append('setup')
+        self.backend.activate_access = lambda: order.append('access')
+        self.execute()
+        self.assertEqual(order, ['setup', 'access'])
+        self.assertTrue(self.store.data['access_ready'])
+
+    def test_unfinished_setup_is_retried_on_the_next_boot(self):
+        def unfinished():
+            raise RuntimeError('Windows Setup did not finish')
+        opened = []
+        self.backend.activate_access = lambda: opened.append(True)
+        self.backend.wait_for_setup = unfinished
+        self.execute()
+        self.assertEqual((opened, self.store.data['error']), ([], 'AccessPolicyFailed'))
+        self.assertNotIn('access_ready', self.store.data)
+        self.backend.wait_for_setup = lambda: None
+        self.execute()
+        self.assertEqual((opened, self.store.data['access_ready'], self.store.data['result']), ([True], True, 'Applied'))
+
+    def test_access_is_deferred_while_a_hostname_reboot_is_requested(self):
+        opened = []
+        self.backend.activate_access = lambda: opened.append(self.backend.boot)
+        self.backend.wait_for_setup = lambda: self.assertEqual(self.backend.boot, 'boot-2')
+        self.backend.active = 'windows-default'
+        self.assertEqual(self.execute(), (2, True))
+        self.assertNotIn('access_ready', self.store.data)
+        self.assertNotIn('error', self.store.data)
+        self.backend.active, self.backend.boot = 'host-a', 'boot-2'
+        self.assertEqual(self.execute(), (2, False))
+        self.assertEqual((opened, self.store.data['result']), (['boot-2'], 'Applied'))
 
     # A missing password must not enable RDP.
     def test_missing_password_does_not_activate_access(self):
