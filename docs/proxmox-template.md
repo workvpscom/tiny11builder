@@ -75,7 +75,7 @@ Grow the OS disk through Hardware → Resize disk, then reboot for native Extend
 
 Account lockout is disabled (`lockoutthreshold:0`) before RDP opens: with inbound scope Any, repeated failed logins from anyone would otherwise lock the only administrator out, including with the correct password. Windows therefore does not throttle password guessing; every VM needs a long random password. This applies on first provisioning only and does not change VMs that are already provisioned.
 
-RDP is enabled after credential reconciliation, with NLA and Windows Firewall enabled and the approved inbound scope Any. No host automation is configured to force guest time; administrator access remains unrestricted. This profile does not change RTC/NTP for that purpose.
+RDP is enabled after credential reconciliation, once Windows Setup has finished and no hostname restart is pending; firewall rules created earlier are lost when Setup restarts Windows. It is enabled with NLA and Windows Firewall enabled and the approved inbound scope Any. No host automation is configured to force guest time; administrator access remains unrestricted. This profile does not change RTC/NTP for that purpose.
 
 ## Verification and limitations
 
