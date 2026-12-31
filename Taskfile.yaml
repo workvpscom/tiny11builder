@@ -1,0 +1,122 @@
+# Local entry points for tiny11builder. The repository has no git hooks; run `task check` before a PR.
+# Release: build the ISO in the app, then task release:start VERSION=v25 ISO=path/to.iso, finish Windows Setup in the
+# console, then task release:finish VERSION=v25 PREVIOUS=v24.1.
+version: '3'
+
+set: [errexit, nounset, pipefail]
+silent: true
+dotenv: ['.env.local', '.env']
+
+vars:
+  SOURCE_VMID: '{{.SOURCE_VMID | default "9110"}}'
+  ACCEPT_VMID: '{{.ACCEPT_VMID | default "9111"}}'
+  DUMP_DIR: '{{.DUMP_DIR | default "/var/lib/vz/dump"}}'
+  REPO: '{{.REPO | default "workvpscom/tiny11builder"}}'
+  ON_NODE: bash scripts/proxmox/node.sh
+
+tasks:
+  default:
+    desc: List the available tasks
+    cmds: [task --list]
+
+  lint:
+    desc: Check the shell scripts
+    cmds:
+      - shellcheck -x -S warning scripts/proxmox/*.sh scripts/proxmox/tests/*.sh scripts/dev/*.sh
+
+  test:
+    desc: Run the tests that work on every OS
+    deps: [test:proxmox, test:cloudbase]
+
+  test:proxmox:
+    desc: Test the Proxmox scripts with stubbed commands
+    cmds: [bash scripts/proxmox/tests/run.sh]
+
+  test:cloudbase:
+    desc: Test the Cloudbase-Init plugin
+    cmds: [uv run --no-project python -m unittest discover -s tests/cloudbase]
+
+  test:windows:
+    desc: Run the Windows tests and packaging on GitHub Actions for the pushed branch
+    cmds: ['bash scripts/dev/windows-ci.sh {{.REPO}}']
+
+  check:
+    desc: Run every local check (lint and test)
+    deps: [lint, test]
+
+  iso:upload:
+    desc: Copy a built ISO to the node and check its SHA-256 (VERSION=v25 ISO=path/to.iso)
+    requires: { vars: [VERSION, ISO] }
+    preconditions:
+      - &node { sh: 'test -n "${NODE:-}"', msg: 'Set NODE in .env.local (see .env.example)' }
+      - &version { sh: '[[ {{.VERSION | shellQuote}} =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]]', msg: 'VERSION may only contain letters, digits, dots and hyphens' }
+      - &iso { sh: 'test -f {{.ISO | shellQuote}}', msg: 'ISO must be an existing file' }
+    cmds: ['bash scripts/proxmox/upload-iso.sh {{.ISO | shellQuote}} {{.VERSION}}']
+
+  vm:create:
+    desc: Create the source VM and boot it into Windows Setup (VERSION=v25)
+    requires: { vars: [VERSION] }
+    preconditions: [*node, *version]
+    cmds: ['{{.ON_NODE}} boot-source.sh {{.SOURCE_VMID}} local:iso/tiny11-core-proxmox-win11-{{.VERSION}}.iso']
+
+  vm:seal:
+    desc: Wait for Sysprep to finish, then inspect and back up the source VM (VERSION=v25)
+    requires: { vars: [VERSION] }
+    preconditions: [*node, *version]
+    cmds: ['{{.ON_NODE}} seal.sh {{.SOURCE_VMID}} /root/tiny11-release/{{.VERSION}}']
+
+  dump:compress:
+    desc: Recompress the backup at the maximum zstd level (VERSION=v25)
+    requires: { vars: [VERSION] }
+    preconditions: [*node, *version]
+    cmds: ['{{.ON_NODE}} compress.sh "$(bash scripts/proxmox/node.sh archive-path.sh /root/tiny11-release/{{.VERSION}})" /root/tiny11-release/{{.VERSION}}/vzdump-qemu-windows-11-tiny.vma.zst']
+
+  vm:accept:
+    desc: Restore the compressed backup to a test VM and run the acceptance checks (VERSION=v25)
+    requires: { vars: [VERSION] }
+    preconditions: [*node, *version]
+    cmds: ['{{.ON_NODE}} accept.sh /root/tiny11-release/{{.VERSION}}/vzdump-qemu-windows-11-tiny.vma.zst {{.ACCEPT_VMID}} tiny11-accept /root/tiny11-release/{{.VERSION}}']
+
+  dump:status:
+    desc: Compare the published templates on the node with Google Drive
+    preconditions: [*node]
+    cmds: ['{{.ON_NODE}} status.sh {{.DUMP_DIR}} "${REMOTE:-google:templates}"']
+
+  dump:publish:
+    desc: Publish the backup to the node and Google Drive, keeping the previous one (VERSION=v25 PREVIOUS=v24.1)
+    requires: { vars: [VERSION, PREVIOUS] }
+    preconditions: [*node, *version, &previous { sh: '[[ {{.PREVIOUS | shellQuote}} =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]]', msg: 'PREVIOUS may only contain letters, digits, dots and hyphens' }]
+    prompt: 'Publish {{.VERSION}} and rename the current template to {{.PREVIOUS}}?'
+    cmds: ['{{.ON_NODE}} publish.sh /root/tiny11-release/{{.VERSION}}/vzdump-qemu-windows-11-tiny.vma.zst {{.PREVIOUS}} {{.DUMP_DIR}} "${REMOTE:-google:templates}"']
+
+  release:start:
+    desc: 'Release step 1: test, copy the ISO and boot the source VM (VERSION=v25 ISO=path/to.iso)'
+    requires: { vars: [VERSION, ISO] }
+    preconditions: [*node, *version, *iso]
+    cmds:
+      - task: check
+      - task: iso:upload
+        vars: { VERSION: '{{.VERSION}}', ISO: '{{.ISO}}' }
+      - task: vm:create
+        vars: { VERSION: '{{.VERSION}}' }
+
+  release:finish:
+    desc: 'Release step 2, after Windows Setup: seal, compress, accept and publish (VERSION=v25 PREVIOUS=v24.1)'
+    requires: { vars: [VERSION, PREVIOUS] }
+    preconditions: [*node, *version, *previous]
+    cmds:
+      - task: vm:seal
+        vars: { VERSION: '{{.VERSION}}' }
+      - task: dump:compress
+        vars: { VERSION: '{{.VERSION}}' }
+      - task: vm:accept
+        vars: { VERSION: '{{.VERSION}}' }
+      - task: dump:publish
+        vars: { VERSION: '{{.VERSION}}', PREVIOUS: '{{.PREVIOUS}}' }
+
+  clean:
+    desc: Delete the test VMs and temporary archives of a published release (VERSION=v25)
+    requires: { vars: [VERSION] }
+    preconditions: [*node, *version]
+    prompt: 'Delete VMs {{.SOURCE_VMID}} and {{.ACCEPT_VMID}} and the temporary archives of {{.VERSION}}?'
+    cmds: ['{{.ON_NODE}} clean-release.sh /root/tiny11-release/{{.VERSION}} {{.DUMP_DIR}} {{.SOURCE_VMID}}:tiny11-src {{.ACCEPT_VMID}}:tiny11-accept']

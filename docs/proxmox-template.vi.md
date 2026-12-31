@@ -24,6 +24,20 @@ ISO/archive hashes và evidence bên dưới thuộc artifact cũ, không phải
 
 Clean SCSI installation của revision giữ Runtime phát hiện updater còn pending file-renames dù installers trả success. Finalizer từ chối Sysprep đúng guard, nhưng terminal failure làm Audit pass không resume được. VM lỗi chỉ giữ làm evidence, không bàn giao. Source mới kiểm actual Windows reboot flags ở cả preparation/finalization, dùng return code 2 của `WillReboot=OnRequest` để reboot và chạy lại cùng command. Journal thuộc manifest chỉ cho phép tối đa hai requested boots; pending dai dẳng vẫn fail thay vì reboot vô hạn. Không sửa Setup registry hoặc patch guest sau cài trong quy trình bàn giao. Source v23 đã đạt clean install, tự seal, ordinary backup/restore và WebView2 rendering thật. Restore harness đầu dùng hostname quá giới hạn Windows 15 ký tự và bị từ chối đúng guard; sửa Proxmox metadata rồi reboot qua đường hỗ trợ đã phục hồi provisioning, không patch guest/state.
 
+## Phát hành bằng Task
+
+`Taskfile.yaml` chạy các bước backup, nghiệm thu và phát hành từ máy dev. Cài [Task](https://taskfile.dev), `uv` và `shellcheck`, chép `.env.example` thành `.env.local` rồi đặt `NODE`; `rclone` phải được cấu hình trên node.
+
+1. Build ISO trong app với recipe `ProxmoxCloudbaseInit` (xem bên dưới). Đây là bước build duy nhất không có task.
+2. `task release:start VERSION=v25 ISO=path/to.iso` chạy kiểm tra local, chép ISO sang node và boot VM nguồn 9110 vào Windows Setup.
+3. Trong console Proxmox, chấp nhận license và chọn Custom install trên ổ 20 GB. VM tự cài, seal rồi tắt.
+4. `task release:finish VERSION=v25 PREVIOUS=v24.1` kiểm tra và backup VM, nén lại archive ở mức tối đa, restore ra VM thử 9111, chạy nghiệm thu rồi phát hành lên node và Google Drive. Lệnh hỏi lại trước khi phát hành và giữ template hiện tại dưới tên `...-v24.1.vma.zst`.
+5. `task clean VERSION=v25` xoá hai VM và archive tạm. Bằng chứng được giữ trong `/root/tiny11-release/v25`.
+
+Mỗi bước cũng là một task riêng; chạy `task` để xem danh sách. `task dump:status` so template đã phát hành trên node với Google Drive. `task test:windows` chạy test Windows trên GitHub Actions cho branch đã push.
+
+Nếu một bước lỗi, xử lý nguyên nhân rồi chạy tiếp bằng các task riêng. Trước khi chạy lại `vm:seal`, chuyển `offline-evidence`, `backup-*` và `dump` ra khỏi `/root/tiny11-release/v25`; trước khi chạy lại `vm:accept`, xoá VM 9111. Chỉ phát hành được khi `vm:accept` đã đạt với đúng archive đó. VM thử dùng DHCP; static IP, tăng disk và phiên RDP đầy đủ vẫn phải kiểm tra thủ công. Đổi VMID bằng `SOURCE_VMID=` và `ACCEPT_VMID=`.
+
 ## Build và chuẩn bị VM sạch
 
 1. Theo [usage](usage.md), chọn fixed Tiny11 Core và import recipe có `"TemplateProfile": "ProxmoxCloudbaseInit"`. Dùng Windows11Pro x64 media phù hợp.
