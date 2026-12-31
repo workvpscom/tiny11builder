@@ -31,7 +31,7 @@ A clean SCSI installation of the preservation revision exposed updater file-rena
 1. Build the ISO in the app with the `ProxmoxCloudbaseInit` recipe (see below). This is the only build step that is not a task.
 2. `task release:start VERSION=v25 ISO=path/to.iso` runs the local checks, copies the ISO to the node and boots source VM 9110 into Windows Setup.
 3. In the Proxmox console, accept the license and choose Custom install on the 20 GB disk. The VM installs, seals itself and powers off.
-4. `task release:finish VERSION=v25 PREVIOUS=v24.1` inspects and backs up the VM, recompresses the archive at the maximum level, restores it to test VM 9111, runs the acceptance checks and publishes to the node and Google Drive. It asks before publishing and keeps the current template as `...-v24.1.vma.zst`.
+4. `task release:finish VERSION=v25 PREVIOUS=v24.2` inspects and backs up the VM, recompresses the archive at the maximum level, restores it to test VM 9111, runs the acceptance checks and publishes to the node and Google Drive. It asks before publishing and keeps the current template as `...-v24.2.vma.zst`.
 5. `task clean VERSION=v25` deletes both VMs and the temporary archives. Evidence stays in `/root/tiny11-release/v25`.
 
 Each step is also a task of its own; run `task` to list them. `task dump:status` compares the published templates on the node with Google Drive. `task test:windows` runs the Windows tests on GitHub Actions for the pushed branch.

@@ -31,7 +31,7 @@ Clean SCSI installation của revision giữ Runtime phát hiện updater còn p
 1. Build ISO trong app với recipe `ProxmoxCloudbaseInit` (xem bên dưới). Đây là bước build duy nhất không có task.
 2. `task release:start VERSION=v25 ISO=path/to.iso` chạy kiểm tra local, chép ISO sang node và boot VM nguồn 9110 vào Windows Setup.
 3. Trong console Proxmox, chấp nhận license và chọn Custom install trên ổ 20 GB. VM tự cài, seal rồi tắt.
-4. `task release:finish VERSION=v25 PREVIOUS=v24.1` kiểm tra và backup VM, nén lại archive ở mức tối đa, restore ra VM thử 9111, chạy nghiệm thu rồi phát hành lên node và Google Drive. Lệnh hỏi lại trước khi phát hành và giữ template hiện tại dưới tên `...-v24.1.vma.zst`.
+4. `task release:finish VERSION=v25 PREVIOUS=v24.2` kiểm tra và backup VM, nén lại archive ở mức tối đa, restore ra VM thử 9111, chạy nghiệm thu rồi phát hành lên node và Google Drive. Lệnh hỏi lại trước khi phát hành và giữ template hiện tại dưới tên `...-v24.2.vma.zst`.
 5. `task clean VERSION=v25` xoá hai VM và archive tạm. Bằng chứng được giữ trong `/root/tiny11-release/v25`.
 
 Mỗi bước cũng là một task riêng; chạy `task` để xem danh sách. `task dump:status` so template đã phát hành trên node với Google Drive. `task test:windows` chạy test Windows trên GitHub Actions cho branch đã push.

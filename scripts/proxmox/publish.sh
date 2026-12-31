@@ -63,7 +63,6 @@ fi
 [ "$(remote_hash "$CURRENT")" = "$NEW" ] || die "remote verification failed"
 [ "$(local_hash "$CURRENT")" = "$NEW" ] || die "local verification failed"
 for f in "$CURRENT" "$ROLLBACK"; do
-  if [ -e "$DUMPDIR/$f" ]; then printf '%s  %s\n' "$(local_hash "$f")" "$f" >"$DUMPDIR/$f.sha256"; fi
+  if [ -e "$DUMPDIR/$f" ]; then printf '%s  %s\n' "$(local_hash "$f")" "$f" >"$DUMPDIR/$f.sha256"; chmod 644 "$DUMPDIR/$f.sha256"; fi
 done
-chmod 644 "$DUMPDIR/$CURRENT.sha256"
 echo "PUBLISHED $NEW $CURRENT (previous: $ROLLBACK)"

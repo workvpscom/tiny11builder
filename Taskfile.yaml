@@ -1,6 +1,6 @@
 # Local entry points for tiny11builder. The repository has no git hooks; run `task check` before a PR.
 # Release: build the ISO in the app, then task release:start VERSION=v25 ISO=path/to.iso, finish Windows Setup in the
-# console, then task release:finish VERSION=v25 PREVIOUS=v24.1.
+# console, then task release:finish VERSION=v25 PREVIOUS=v24.2.
 version: '3'
 
 set: [errexit, nounset, pipefail]
@@ -83,7 +83,7 @@ tasks:
     cmds: ['{{.ON_NODE}} status.sh {{.DUMP_DIR}} "${REMOTE:-google:templates}"']
 
   dump:publish:
-    desc: Publish the backup to the node and Google Drive, keeping the previous one (VERSION=v25 PREVIOUS=v24.1)
+    desc: Publish the backup to the node and Google Drive, keeping the previous one (VERSION=v25 PREVIOUS=v24.2)
     requires: { vars: [VERSION, PREVIOUS] }
     preconditions: [*node, *version, &previous { sh: '[[ {{.PREVIOUS | shellQuote}} =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]]', msg: 'PREVIOUS may only contain letters, digits, dots and hyphens' }]
     prompt: 'Publish {{.VERSION}} and rename the current template to {{.PREVIOUS}}?'
@@ -101,7 +101,7 @@ tasks:
         vars: { VERSION: '{{.VERSION}}' }
 
   release:finish:
-    desc: 'Release step 2, after Windows Setup: seal, compress, accept and publish (VERSION=v25 PREVIOUS=v24.1)'
+    desc: 'Release step 2, after Windows Setup: seal, compress, accept and publish (VERSION=v25 PREVIOUS=v24.2)'
     requires: { vars: [VERSION, PREVIOUS] }
     preconditions: [*node, *version, *previous]
     cmds:
